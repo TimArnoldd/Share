@@ -1,73 +1,67 @@
+x-base: &base
+  restart: unless-stopped
+  networks:
+    - share-app
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
 services:
-  caddy:
+  share-caddy:
+    <<: *base
     image: caddy:2
     container_name: share-caddy
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks:
-      - internal
 
-  mysql:
+  share-mysql:
+    <<: *base
     image: mysql:8.0
-    container_name: share-db
-    restart: unless-stopped
+    container_name: share-mysql
     environment:
       MYSQL_DATABASE: share
       MYSQL_USER: backend
       MYSQL_PASSWORD: verysecurepassword
       MYSQL_ROOT_PASSWORD: rootpassword
-    networks:
-      - internal
     volumes:
-      - mysql-data:/var/lib/mysql
+      - share-mysql-data:/var/lib/mysql
     healthcheck:
       test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  server:
+  share-server:
+    <<: *base
     build:
       context: ./server
       dockerfile: Dockerfile
+      network: host
     container_name: share-server
-    restart: unless-stopped
     environment:
       - NODE_ENV=production
-      - DB_HOST=mysql
+      - DB_HOST=share-mysql
       - DB_USER=backend
       - DB_PASSWORD=verysecurepassword
       - DB_NAME=share
-    networks:
-      - internal
     depends_on:
-      mysql:
+      share-mysql:
         condition: service_healthy
 
-  client:
+  share-client:
+    <<: *base
     build:
       context: ./client
       dockerfile: Dockerfile
+      network: host
     container_name: share-client
-    restart: unless-stopped
-    networks:
-      - internal
     depends_on:
-      - server
+      - share-server
 
 volumes:
-  mysql-data:
-  caddy_data:
-  caddy_config:
-
+  share-mysql-data:
 
 networks:
-  internal:
-    driver: bridge
+  share-app:
